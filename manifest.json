@@ -1,0 +1,14 @@
+{
+  "name": "HIIT 计时",
+  "short_name": "HIIT",
+  "description": "马卡龙配色的 HIIT 间歇计时器",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F6E3A1",
+  "theme_color": "#F6E3A1",
+  "icons": [
+    { "src": "icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

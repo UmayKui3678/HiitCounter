@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="HIIT">
+<meta name="theme-color" content="#F6E3A1">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>HIIT 计时</title>
+<style>
+:root { --bg:#F2EFEA; --ink:#4A4550; --line:rgba(74,69,80,.18); --soft:rgba(255,255,255,.55); }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body { height:100%; margin:0; }
+body {
+  background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
+  transition:background-color .4s ease;
+  overflow:hidden; user-select:none; -webkit-user-select:none;
+}
+#app {
+  height:100%; display:flex; flex-direction:column;
+  padding:calc(env(safe-area-inset-top) + 22px) 24px calc(env(safe-area-inset-bottom) + 24px);
+}
+.top { display:flex; align-items:center; justify-content:space-between; min-height:38px; }
+.tag {
+  font-size:13px; font-weight:500; letter-spacing:.04em;
+  background:var(--soft); border-radius:999px; padding:7px 15px;
+}
+.main { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.ring {
+  position:relative; width:min(76vw,300px); aspect-ratio:1;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+}
+/* 起点固定在 12 点；scaleY(-1) 翻转路径方向，使剩余环随时间顺时针消减 */
+.ring svg { position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg) scaleY(-1); }
+.ring circle { fill:none; stroke-width:6; }
+.ring-bg { stroke:var(--line); }
+.ring-fg {
+  stroke:var(--ink); opacity:.6; stroke-linecap:round;
+  stroke-dasharray:578.05; stroke-dashoffset:0;
+}
+.time {
+  position:relative; z-index:1;
+  font-size:clamp(48px,13.5vw,78px); font-weight:700; line-height:1;
+  font-variant-numeric:tabular-nums; letter-spacing:-.03em;
+}
+.metaline { text-align:center; margin-top:22px; min-height:32px; }
+.metaline span {
+  display:inline-block; font-size:13px; font-weight:500;
+  background:var(--soft); border-radius:999px; padding:7px 16px;
+  font-variant-numeric:tabular-nums;
+}
+.phase {
+  position:relative; z-index:1; font-size:14px; font-weight:500;
+  opacity:.7; margin-top:12px; text-align:center; letter-spacing:.04em;
+}
+.sub { font-size:14px; opacity:.68; min-height:20px; margin-top:7px; text-align:center; }
+.progress { width:100%; max-width:420px; margin:0 auto; padding:0 6px; }
+.ptrack { position:relative; height:4px; border-radius:999px; background:var(--line); }
+.pfill { height:100%; width:0%; border-radius:999px; background:var(--ink); opacity:.55; }
+.pdot {
+  position:absolute; top:50%; left:0%; width:10px; height:10px;
+  border-radius:50%; background:#fff; border:2px solid var(--ink);
+  transform:translate(-50%,-50%); transition:left .12s linear;
+}
+.ptimes { display:flex; justify-content:space-between; font-size:11px; opacity:.55; margin-top:7px; font-variant-numeric:tabular-nums; }
+.bottom { display:flex; align-items:center; justify-content:center; gap:22px; padding-top:16px; }
+button {
+  font:inherit; color:var(--ink); background:var(--soft);
+  border:1px solid var(--line); border-radius:14px;
+  padding:14px 10px; font-size:15px; font-weight:500;
+  cursor:pointer; transition:transform .12s ease, opacity .12s ease;
+}
+button:active { transform:scale(.97); }
+button:disabled { opacity:.35; cursor:default; }
+svg { fill:currentColor; display:block; }
+.round-main {
+  width:78px; height:78px; border-radius:50%; padding:0;
+  background:rgba(255,255,255,.86); border:1px solid rgba(255,255,255,.9);
+  display:flex; align-items:center; justify-content:center;
+}
+.round-main svg { width:34px; height:34px; }
+.abort-btn {
+  width:52px; height:52px; border-radius:12px; padding:0;
+  display:flex; align-items:center; justify-content:center;
+}
+.abort-btn svg { width:22px; height:22px; }
+.icon-btn {
+  width:52px; height:52px; border-radius:50%; padding:0;
+  display:flex; align-items:center; justify-content:center;
+}
+.icon-btn svg { width:24px; height:24px; }
+.gear {
+  width:38px; height:38px; border-radius:50%; padding:0;
+  display:flex; align-items:center; justify-content:center;
+}
+.gear svg { width:20px; height:20px; }
+#toast {
+  position:absolute; left:50%; top:calc(env(safe-area-inset-top) + 70px);
+  transform:translateX(-50%); background:rgba(74,69,80,.88); color:#fff;
+  font-size:13px; padding:10px 16px; border-radius:12px; max-width:86%;
+  text-align:center; opacity:0; pointer-events:none; transition:opacity .25s ease;
+}
+#toast.on { opacity:1; }
+.sheet {
+  position:absolute; inset:0; background:#FBFAF8; color:var(--ink);
+  display:flex; flex-direction:column; z-index:5;
+}
+.sheet.hidden { display:none; }
+.sheet header {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:calc(env(safe-area-inset-top) + 18px) 20px 14px;
+  border-bottom:1px solid var(--line); font-size:17px; font-weight:500;
+}
+.sheet header button { flex:0 0 auto; padding:8px 16px; font-size:14px; border-radius:10px; }
+.sheet-body { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:18px 20px calc(env(safe-area-inset-bottom) + 30px); }
+h3 { font-size:13px; font-weight:500; opacity:.6; margin:22px 0 10px; letter-spacing:.04em; }
+h3:first-child { margin-top:0; }
+.row { display:flex; align-items:center; gap:10px; padding:9px 0; font-size:14px; border-bottom:1px solid rgba(74,69,80,.08); }
+.row .lab { flex:1; }
+.row .val { font-size:13px; opacity:.6; font-variant-numeric:tabular-nums; }
+input[type=number], input[type=text] {
+  font:inherit; font-size:15px; color:var(--ink); background:#F1EFEC;
+  border:1px solid var(--line); border-radius:9px; padding:8px 10px;
+  width:76px; text-align:center; font-variant-numeric:tabular-nums;
+}
+input[type=text] { width:150px; text-align:left; }
+select {
+  font:inherit; font-size:14px; color:var(--ink); background:#F1EFEC;
+  border:1px solid var(--line); border-radius:9px; padding:8px 8px;
+  max-width:160px;
+}
+input[type=checkbox] { width:20px; height:20px; accent-color:#E9A6B6; }
+.unit { font-size:12px; opacity:.55; }
+.prow { display:flex; align-items:center; gap:8px; padding:9px 0; font-size:13px; border-bottom:1px solid rgba(74,69,80,.08); }
+.prow .pn { width:66px; flex:0 0 auto; font-weight:500; }
+.prow input { width:66px; }
+.note { font-size:12px; opacity:.6; line-height:1.65; margin:10px 0 0; }
+.prow.preset { flex-direction:column; align-items:stretch; gap:9px; }
+.phead { display:flex; align-items:center; gap:10px; }
+.pname { width:130px; font-size:13px; padding:7px 9px; }
+.pacts { display:flex; gap:8px; justify-content:flex-end; }
+.mini { flex:0 0 auto; font-size:12px; padding:7px 11px; border-radius:9px; background:#F1EFEC; }
+.apply { margin-top:26px; width:100%; padding:15px; background:#E9A6B6; border-color:transparent; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <span class="tag" id="tag">准备就绪</span>
+    <button class="gear" id="btnSet" aria-label="设置" title="设置"><svg viewBox="0 0 24 24"><path d="M4 7h16v2H4V7zm0 8h16v2H4v-2z"/><circle cx="9" cy="8" r="2.5"/><circle cx="15" cy="16" r="2.5"/></svg></button>
+  </div>
+  <div class="main">
+    <div class="ring">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle class="ring-bg" cx="100" cy="100" r="92"/>
+        <circle class="ring-fg" id="ringFg" cx="100" cy="100" r="92"/>
+      </svg>
+      <div class="time" id="time">00:05</div>
+      <div class="phase" id="phase">点击开始</div>
+    </div>
+    <div class="metaline" id="metaline"><span id="meta"></span></div>
+    <div class="sub" id="sub"></div>
+  </div>
+  <div class="progress">
+    <div class="ptrack"><div class="pfill" id="barAll"></div><div class="pdot" id="pdot"></div></div>
+    <div class="ptimes"><span id="tElapsed">00:00</span><span id="tLeft">00:00</span></div>
+  </div>
+  <div class="bottom">
+    <button class="abort-btn" id="btnAbort" aria-label="中止训练" title="中止训练"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+    <button class="round-main" id="btnMain" aria-label="开始" title="开始"><svg viewBox="0 0 24 24"><path d="M8 5.2v13.6c0 .7.8 1.1 1.4.7l10.2-6.8c.5-.3.5-1.1 0-1.4L9.4 4.5c-.6-.4-1.4 0-1.4.7z"/></svg></button>
+    <button class="icon-btn" id="btnSkip" aria-label="跳过当前阶段" title="跳过当前阶段"><svg viewBox="0 0 24 24"><path d="M6 5.2v13.6c0 .7.8 1.1 1.4.7L17 13.2c.5-.3.5-1.1 0-1.4L7.4 4.5C6.8 4.1 6 4.5 6 5.2z"/><rect x="17.6" y="5" width="2.6" height="14" rx="1.1"/></svg></button>
+  </div>
+</div>
+
+<div class="sheet hidden" id="sheet">
+  <header><span>设置</span><button id="btnClose">完成</button></header>
+  <div class="sheet-body">
+    <h3>基础参数</h3>
+    <div class="row"><span class="lab">方案名称（左上角显示）</span><input type="text" id="fName" placeholder="默认方案"></div>
+    <div class="row"><span class="lab">训练周期数</span><input type="number" id="fCycles" min="1" max="12"><span class="unit">个</span></div>
+    <div class="row"><span class="lab">每周期训练组数</span><input type="number" id="fSets" min="1" max="10"><span class="unit">组</span></div>
+    <div class="row"><span class="lab">开始前倒数</span><input type="number" id="fPrep" min="0" max="120"><span class="unit">秒</span></div>
+    <div class="row"><span class="lab">运动间歇（换周期）</span><input type="number" id="fInterval" min="0" max="600"><span class="unit">秒</span></div>
+
+    <h3>依次设置各周期时长</h3>
+    <div class="note">每个周期内所有组共用该周期的「组内训练」与「组间休息」时长；组间休息出现在相邻两组之间。</div>
+    <div id="periodRows"></div>
+
+    <h3>提示音</h3>
+    <div class="row"><span class="lab">音色风格</span>
+      <select id="fSound">
+        <option value="bell">风铃（柔和，推荐）</option>
+        <option value="xyl">木琴（清脆短促）</option>
+        <option value="ding">叮咚（双音上行）</option>
+        <option value="pure">纯音（机械嘀声）</option>
+        <option value="custom">自定义音频文件</option>
+      </select>
+    </div>
+    <div class="row" id="soundBaseRow"><span class="lab">自定义音频目录</span><input type="text" id="fSoundBase" placeholder="sounds"></div>
+    <div class="row"><span class="lab">每个阶段开始时响一声</span><input type="checkbox" id="fStartSound"></div>
+    <div class="note">阶段开始音是「低→高」双音连击，与末 3 秒的单声提示音在形态和音区上都不同，一听便知是新阶段开始。前四种风格由网页本地合成，无需额外文件、无版权问题；末 3 秒的三种音色按训练 / 组间休息 / 运动间歇由高到低区分。选「自定义音频文件」时，把 work.mp3、rest.mp3、interval.mp3 放进所填目录（相对网页地址），支持 mp3 / wav / m4a / aac；可另放 start.mp3 作为开始音，没放则自动用合成的双音连击。</div>
+    <div class="row"><span class="lab">试听开始音与末 3 秒提示音</span><button class="mini" id="btnTestSound">试听</button></div>
+    <div class="note">每个阶段开始（含 5 秒准备、每次阶段切换与跳过）响一声开始音；每个阶段最后 3 秒每秒响一声末 3 秒提示音。暂停后「继续」不重播开始音。点「试听」会依次播 4 声并即时采用上面选的风格。若试听无声，请调高媒体音量、关闭侧边静音键，并确认在 iPhone Safari 中打开而非电脑预览。</div>
+
+    <h3>锁屏通知（Scriptable，可选）</h3>
+    <div class="row"><span class="lab">启用并自动重排通知</span><input type="checkbox" id="fNotify"></div>
+    <div class="row"><span class="lab">脚本名</span><input type="text" id="fScript" placeholder="HIIT-Notify"></div>
+    <div class="note">需先在 Scriptable 中新建同名脚本并粘贴 HIIT-Notify.js。开启后，「开始 / 继续 / 跳过」会跳转到 Scriptable 同步通知，请点左上角「返回」回到本页；暂停与中止会取消全部待发通知。跳转期间计时按绝对时间继续，不会漂移。</div>
+
+    <h3>预设（5 个）</h3>
+    <div class="note">可直接修改名称，改完自动保存；点「保存」把当前设置存入该槽位。</div>
+    <div id="presetRows"></div>
+
+    <button class="apply" id="btnApply">保存并应用</button>
+    <div class="note" id="totalNote"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const LS = { cfg:"hiit.cfg", presets:"hiit.presets", session:"hiit.session", sync:"hiit.sync" };
+const COLORS = { idle:"#F2EFEA", prep:"#F6E3A1", work:"#F5B8C4", rest:"#B9E4D0", interval:"#B6D8F2", done:"#D8C6EF" };
+// NAMES = 正式阶段名（用于「接下来：」预告与锁屏通知）；NOW = 环内「正在进行」的状态字样
+const NAMES  = { idle:"准备就绪", prep:"准备", work:"组内训练", rest:"组间休息", interval:"运动间歇", done:"训练完成" };
+const NOW    = { prep:"准备中", work:"训练中", rest:"休息中", interval:"休息中" };
+const ICON = {
+  play:'<svg viewBox="0 0 24 24"><path d="M8 5.2v13.6c0 .7.8 1.1 1.4.7l10.2-6.8c.5-.3.5-1.1 0-1.4L9.4 4.5c-.6-.4-1.4 0-1.4.7z"/></svg>',
+  pause:'<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.8" height="14" rx="1.2"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.2"/></svg>'
+};
+const RING_C = 2 * Math.PI * 92;
+// 音色风格：kind=合成算法，freqs 依次为 训练/组间休息/运动间歇，dur=单声时长
+const SOUND = {
+  bell:    { kind:"bell",  freqs:[660,523,440], dur:0.42 },
+  xyl:     { kind:"xyl",   freqs:[784,659,523], dur:0.26 },
+  ding:    { kind:"ding",  freqs:[784,659,523], dur:0.34 },
+  pure:    { kind:"pure",  freqs:[880,587,494], dur:0.13 },
+  custom:  { kind:"custom", freqs:[], dur:0 }
+};
+const SOUND_TYPES = ["work","rest","interval"];   // 末 3 秒提示音（按阶段类型区分）
+const AUDIO_KEYS  = ["work","rest","interval","start"]; // start = 阶段开始音，独立元素预加载
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const clamp = (v,a,b,d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(b,Math.max(a,Math.round(n))) : d; };
+const defCfg = () => ({
+  name:"默认方案",
+  cycles:7, sets:3, prep:5, interval:90,
+  periods:Array.from({length:7},()=>({work:90,rest:60})),
+  notify:false, script:"HIIT-Notify",
+  sound:"bell", soundBase:"sounds", startSound:true
+});
+function normalize(c){
+  const cycles = clamp(c.cycles,1,12,7), sets = clamp(c.sets,1,10,3);
+  const src = Array.isArray(c.periods) ? c.periods : [];
+  const periods = Array.from({length:cycles},(_,i)=>({
+    work:clamp(src[i] && src[i].work,1,3600,90),
+    rest:clamp(src[i] && src[i].rest,1,3600,60)
+  }));
+  return {
+    name:((c.name || "默认方案") + "").trim().slice(0,20) || "默认方案",
+    cycles, sets,
+    prep:clamp(c.prep,0,120,5),
+    interval:clamp(c.interval,0,600,90),
+    periods,
+    notify:!!c.notify,
+    script:(c.script || "HIIT-Notify").trim() || "HIIT-Notify",
+    sound:SOUND[c.sound] ? c.sound : "bell",
+    soundBase:((c.soundBase || "sounds") + "").trim().replace(/\/+$/,"") || "sounds",
+    startSound:c.startSound === undefined ? true : !!c.startSound
+  };
+}
+function loadCfg(){
+  try { return normalize(JSON.parse(localStorage.getItem(LS.cfg)) || defCfg()); }
+  catch(e){ return defCfg(); }
+}
+function loadPresets(){
+  try { const p = JSON.parse(localStorage.getItem(LS.presets)); return Array.isArray(p) ? p : Array(5).fill(null); }
+  catch(e){ return Array(5).fill(null); }
+}
+let cfg = loadCfg();
+let presets = loadPresets();
+
+function buildPhases(c){
+  const a = [];
+  if (c.prep > 0) a.push({ type:"prep", dur:c.prep, cycle:0, set:0 });
+  for (let cy=1; cy<=c.cycles; cy++){
+    const p = c.periods[cy-1];
+    for (let g=1; g<=c.sets; g++){
+      a.push({ type:"work", dur:p.work, cycle:cy, set:g });
+      if (g < c.sets) a.push({ type:"rest", dur:p.rest, cycle:cy, set:g });
+    }
+    if (cy < c.cycles) a.push({ type:"interval", dur:c.interval, cycle:cy, set:0 });
+  }
+  return a;
+}
+
+let S = { phases:[], idx:0, phaseStart:null, remaining:0, status:"idle", lastBeep:null };
+function totalMs(ph){ return ph.reduce((s,p)=>s+p.dur*1000,0); }
+function saveSession(){
+  localStorage.setItem(LS.session, JSON.stringify({
+    idx:S.idx, phaseStart:S.phaseStart, remaining:S.remaining, status:S.status,
+    sig:cfg.cycles+"x"+cfg.sets+"/"+cfg.periods.map(p=>p.work+"-"+p.rest).join(",")
+  }));
+}
+function restoreSession(){
+  try {
+    const s = JSON.parse(localStorage.getItem(LS.session));
+    if (!s || !["running","paused"].includes(s.status)) return;
+    const phases = buildPhases(cfg);
+    const sig = cfg.cycles+"x"+cfg.sets+"/"+cfg.periods.map(p=>p.work+"-"+p.rest).join(",");
+    if (s.sig !== sig || !phases.length || s.idx >= phases.length) return;
+    S = { phases, idx:s.idx, phaseStart:s.phaseStart, remaining:s.remaining,
+          status:s.status, lastBeep:null };
+  } catch(e){}
+}
+function calcLeft(){
+  if (S.status === "running" && S.phaseStart) return Math.max(0, S.remaining - (Date.now() - S.phaseStart));
+  return S.remaining;
+}
+function fmt(ms){
+  const t = Math.max(0, Math.ceil(ms/1000));
+  return String(Math.floor(t/60)).padStart(2,"0") + ":" + String(t%60).padStart(2,"0");
+}
+// pct = 本阶段剩余时间百分比：满环(100) → 空环(0)
+function setRing(pct){
+  const v = Math.min(100, Math.max(0, pct));
+  $("#ringFg").style.strokeDashoffset = String(RING_C * (1 - v/100));
+}
+// 左端 = 已用时长，右端 = 全程剩余时长；横条填充与圆点仍是已用进度 0→100%
+function setProgress(pct, elapsedMs, totalM){
+  const v = Math.min(100, Math.max(0, pct));
+  $("#barAll").style.width = v + "%";
+  $("#pdot").style.left = v + "%";
+  $("#tElapsed").textContent = fmt(elapsedMs);
+  $("#tLeft").textContent = fmt(Math.max(0, totalM - elapsedMs));
+}
+
+let toastTimer = null;
+function toast(msg){
+  const el = $("#toast"); el.textContent = msg; el.classList.add("on");
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.classList.remove("on"), 3200);
+}
+
+// 提示音：本地合成短 WAV（data URI）或加载自定义文件，用媒体类别 <audio> 播放
+// 每种音色各建独立 <audio> 预加载，避免 iOS 上换 src 后立刻设 currentTime 抛错导致静默失败
+const BEEP = {};
+let audioMap = null;
+const WAV_RATE = 22050;
+function wavURI(samples){
+  const n = samples.length, buf = new ArrayBuffer(44+n*2), v = new DataView(buf);
+  const w = (o,s)=>{ for(let i=0;i<s.length;i++) v.setUint8(o+i, s.charCodeAt(i)); };
+  w(0,"RIFF"); v.setUint32(4,36+n*2,true); w(8,"WAVE"); w(12,"fmt ");
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,WAV_RATE,true); v.setUint32(28,WAV_RATE*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+  w(36,"data"); v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++) v.setInt16(44+i*2, Math.max(-1,Math.min(1,samples[i]))*0.32*32767, true);
+  const b = new Uint8Array(buf); let s="";
+  for(let i=0;i<b.length;i++) s += String.fromCharCode(b[i]);
+  return "data:audio/wav;base64," + btoa(s);
+}
+// 单声波形：按风格算法合成一段 sec 秒的采样
+function tone(st, freq, sec){
+  const n = Math.floor(WAV_RATE*sec), out = new Float32Array(n);
+  const TAU = 2*Math.PI;
+  for(let i=0;i<n;i++){
+    const t = i/WAV_RATE;
+    let s = 0;
+    if (st.kind === "pure"){
+      s = Math.sin(TAU*freq*t) * Math.max(0,Math.min(1,t/0.008,(sec-t)/0.035));
+    } else if (st.kind === "bell"){
+      const env = Math.exp(-4.6*t/sec) * Math.min(1,t/0.004);
+      s = (Math.sin(TAU*freq*t) + 0.5*Math.sin(TAU*2.0*freq*t)
+         + 0.28*Math.sin(TAU*2.76*freq*t) + 0.12*Math.sin(TAU*5.4*freq*t)) * env / 1.9;
+    } else if (st.kind === "xyl"){
+      const env = Math.exp(-8*t/sec) * Math.min(1,t/0.002);
+      s = (Math.sin(TAU*freq*t) + 0.32*Math.sin(TAU*3*freq*t)
+         + 0.08*Math.sin(TAU*6*freq*t)) * env / 1.4;
+    } else if (st.kind === "ding"){
+      const half = sec/2, env = Math.exp(-4*t/sec) * Math.min(1,t/0.004);
+      const f = t < half ? freq : freq*1.26;
+      s = (Math.sin(TAU*f*t) + 0.22*Math.sin(TAU*2*f*t)) * env / 1.22;
+    }
+    out[i] = s;
+  }
+  return out;
+}
+function synth(st, freq){ return wavURI(tone(st, freq, st.dur)); }
+// 阶段开始音：低→高「哒-哒」双音连击，与末 3 秒的单声形成明显区分
+function synthStart(st){
+  const unit = Math.min(st.dur || 0.3, 0.24);
+  const gap  = Math.floor(WAV_RATE*0.14);
+  const base = st.freqs[0] || 660;
+  const a = tone(st, base*0.62, unit);   // 低音，明显低于末 3 秒的训练音
+  const b = tone(st, base*0.93, unit);   // 上行
+  const out = new Float32Array(a.length + gap + b.length);
+  out.set(a, 0); out.set(b, a.length + gap);
+  return wavURI(out);
+}
+function soundSrc(type){
+  const st = SOUND[cfg.sound] || SOUND.bell;
+  if (type === "start") return st.kind === "custom" ? cfg.soundBase + "/start.mp3" : synthStart(st);
+  const i = SOUND_TYPES.indexOf(type);
+  if (st.kind === "custom") return cfg.soundBase + "/" + type + ".mp3";
+  return synth(st, st.freqs[i < 0 ? 0 : i]);
+}
+function resetAudio(){
+  if (audioMap) for (const k in audioMap) { try { audioMap[k].pause(); } catch(e){} }
+  audioMap = null;
+  for (const k in BEEP) delete BEEP[k];
+}
+function initAudio(){
+  if (audioMap) return;
+  audioMap = {};
+  for (const k of AUDIO_KEYS){
+    const a = new Audio(); a.preload = "auto"; a.volume = 1;
+    a.src = soundSrc(k);
+    // 自定义模式下没有 start.mp3 时，自动回退到合成的双音连击
+    if (k === "start" && cfg.sound === "custom")
+      a.onerror = ()=>{ if (audioMap && audioMap.start === a){ a.src = synthStart(SOUND.bell); a.load(); } };
+    a.load();
+    audioMap[k] = a; BEEP[k] = a.src;
+  }
+  // 用户手势内静音播放一次解锁 iOS 音频会话；用独立极短音，不占用四个播放元素的音量状态
+  const u = new Audio(); u.volume = 0; u.preload = "auto";
+  u.src = synth({ kind:"pure", dur:0.05 }, 440); u.load();
+  const p = u.play();
+  if (p && p.then) p.then(()=>{ u.pause(); u.currentTime = 0; }).catch(()=>{});
+}
+function playBeep(type){
+  const a = audioMap && audioMap[type];
+  if (!a) return;
+  try {
+    a.pause(); a.currentTime = 0;
+    const p = a.play(); if (p && p.catch) p.catch(()=>{});
+  } catch(e){}
+}
+// 每个阶段开始时响一声；暂停后「继续」不视为新阶段，不重播
+function phaseStartSound(){ if (cfg.startSound && BEEP.start) playBeep("start"); }
+
+let wakeLock = null;
+async function requestWakeLock(){
+  if (!("wakeLock" in navigator)) { toast("系统不支持屏幕常亮，请临时把「自动锁定」设为永不"); return; }
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release", ()=>{ wakeLock = null; });
+  } catch(e){}
+}
+document.addEventListener("visibilitychange", ()=>{
+  if (document.visibilityState === "visible" && S.status === "running" && !wakeLock) requestWakeLock();
+});
+
+function backURL(){ return location.origin + location.pathname; }
+function syncNotifications(cmd){
+  if (!cfg.notify) return;
+  const base = "scriptable:///run/" + encodeURIComponent(cfg.script) + "?";
+  const back = encodeURIComponent(backURL());
+  let url;
+  if (cmd === "cancel") url = base + "cmd=cancel&back=" + back;
+  else {
+    const plan = S.phases.slice(S.idx).map(p =>
+      p.type.charAt(0)+":"+p.dur+":"+p.cycle+":"+p.set).join(",");
+    url = base + "cmd=sync&t0="+S.phaseStart+"&plan="+encodeURIComponent(plan)+"&back="+back;
+  }
+  localStorage.setItem(LS.sync,"1");
+  location.href = url;
+}
+
+function start(){
+  initAudio(); requestWakeLock();
+  const ph = buildPhases(cfg);
+  S = { phases:ph, idx:0, phaseStart:Date.now(), remaining:ph[0].dur*1000, status:"running", lastBeep:null };
+  saveSession(); render(); phaseStartSound(); syncNotifications("sync");
+}
+function pause(){
+  S.remaining = calcLeft(); S.phaseStart = null; S.status = "paused"; S.lastBeep = null;
+  saveSession(); render(); syncNotifications("cancel");
+}
+function resume(){
+  S.phaseStart = Date.now(); S.status = "running"; S.lastBeep = null;
+  saveSession(); render(); syncNotifications("sync");
+}
+function nextPhase(fromSkip){
+  S.idx++;
+  if (S.idx >= S.phases.length){ finish(); return; }
+  S.remaining = S.phases[S.idx].dur*1000;
+  S.phaseStart = Date.now(); S.lastBeep = null; S.status = "running";
+  saveSession(); render(); phaseStartSound();
+  if (fromSkip) syncNotifications("sync");
+}
+function finish(){
+  S.status = "done"; S.phaseStart = null; S.remaining = 0;
+  localStorage.removeItem(LS.session);
+  if (wakeLock) { wakeLock.release(); wakeLock = null; }
+  render();
+}
+function abortTraining(){
+  S = { phases:[], idx:0, phaseStart:null, remaining:0, status:"idle", lastBeep:null };
+  localStorage.removeItem(LS.session);
+  if (wakeLock) { wakeLock.release(); wakeLock = null; }
+  render();
+  if (cfg.notify) syncNotifications("cancel"); else toast("训练已中止");
+}
+function tick(){
+  if (S.status !== "running") return;
+  const left = calcLeft();
+  const p = S.phases[S.idx];
+  const sec = Math.ceil(left/1000);
+  if (p && sec >= 1 && sec <= 3 && sec !== S.lastBeep && p.type !== "prep" && BEEP[p.type]) playBeep(p.type);
+  S.lastBeep = sec;
+  if (left <= 0) nextPhase(false);
+  else render();
+}
+function setMain(){
+  const b = $("#btnMain"), running = S.status === "running";
+  b.innerHTML = running ? ICON.pause : ICON.play;
+  const label = running ? "暂停" : (S.status === "done" ? "再来一次" : (S.status === "paused" ? "继续" : "开始"));
+  b.setAttribute("aria-label", label); b.title = label;
+}
+function render(){
+  const p = S.phases[S.idx];
+  const type = S.status === "idle" ? "idle" : (S.status === "done" ? "done" : (p ? p.type : "idle"));
+  document.body.style.setProperty("--bg", COLORS[type] || COLORS.idle);
+  $("#tag").textContent = cfg.name || "HIIT";
+  if (S.status === "idle"){
+    const ph = buildPhases(cfg);
+    $("#time").textContent = fmt(ph[0] ? ph[0].dur*1000 : 0);
+    $("#phase").textContent = "点击开始";
+    $("#sub").textContent = cfg.cycles+" 周期 × "+cfg.sets+" 组 · 共 "+Math.round(totalMs(ph)/60000)+" 分钟";
+    $("#meta").textContent = "";
+    setRing(100);
+    $("#metaline").style.visibility = "hidden";
+    setProgress(0, 0, totalMs(ph));
+    $("#btnSkip").disabled = true; $("#btnAbort").disabled = true;
+    setMain(); return;
+  }
+  if (S.status === "done"){
+    $("#time").textContent = "完成";
+    $("#phase").textContent = "全部周期结束";
+    $("#sub").textContent = "记得拉伸与补水";
+    $("#meta").textContent = "";
+    setRing(0);
+    $("#metaline").style.visibility = "hidden";
+    setProgress(100, totalMs(S.phases), totalMs(S.phases));
+    $("#btnSkip").disabled = true; $("#btnAbort").disabled = true;
+    setMain(); return;
+  }
+  const left = calcLeft();
+  $("#time").textContent = fmt(left);
+  $("#phase").textContent = NOW[p.type] || NAMES[p.type];
+  $("#meta").textContent = p.cycle ? ("第 "+p.cycle+"/"+cfg.cycles+" 周期" + (p.set ? " · 第 "+p.set+"/"+cfg.sets+" 组" : "")) : "";
+  const nx = S.phases[S.idx+1];
+  $("#sub").textContent = nx ? ("接下来：" + NAMES[nx.type]) : "最后一个阶段";
+  // 分母恒用阶段表时长，暂停/继续后环与总进度条都从冻结处续上，不归零
+  const durMs = p.dur*1000;
+  const doneInPhase = Math.min(durMs, Math.max(0, durMs - left));
+  setRing(durMs > 0 ? Math.max(0, left)/durMs*100 : 0);  // 剩余比例：满 → 空
+  const doneMs = S.phases.slice(0,S.idx).reduce((s,x)=>s+x.dur*1000,0) + doneInPhase;
+  const tot = totalMs(S.phases);
+  setProgress(doneMs/tot*100, doneMs, tot);
+  $("#metaline").style.visibility = "visible";
+  $("#btnSkip").disabled = false; $("#btnAbort").disabled = false;
+  setMain();
+}
+
+// 设置页
+function renderPeriods(){
+  const box = $("#periodRows"); box.innerHTML = "";
+  for (let i=0;i<cfg.cycles;i++){
+    const p = cfg.periods[i];
+    const row = document.createElement("div"); row.className = "prow";
+    row.innerHTML = '<span class="pn">第 '+(i+1)+' 周期</span>'
+      + '<span class="unit">训练</span><input type="number" data-k="work" data-i="'+i+'" value="'+p.work+'"><span class="unit">秒</span>'
+      + '<span class="unit">组间休息</span><input type="number" data-k="rest" data-i="'+i+'" value="'+p.rest+'"><span class="unit">秒</span>';
+    box.appendChild(row);
+  }
+}
+function slotCfg(slot){
+  if (!slot) return null;
+  if (slot.cfg) return slot.cfg;
+  if (slot.cycles) return slot;   // 兼容旧格式
+  return null;
+}
+function slotName(i, slot){ return (slot && slot.name) ? slot.name : ("预设 "+(i+1)); }
+function presetSummary(c){
+  if (!c) return "空";
+  return c.cycles+"周期 × "+c.sets+"组 · "+c.periods[0].work+"/"+c.periods[0].rest+"秒";
+}
+function renderPresets(){
+  const box = $("#presetRows"); box.innerHTML = "";
+  for (let i=0;i<5;i++){
+    const slot = presets[i], c = slotCfg(slot);
+    const row = document.createElement("div"); row.className = "prow preset";
+    row.innerHTML = '<div class="phead"><input type="text" class="pname" data-i="'+i+'" value="'+esc(slotName(i,slot))+'" placeholder="预设名称"><span class="val">'+presetSummary(c)+'</span></div>'
+      + '<div class="pacts">'
+      + '<button class="mini" data-a="load" data-i="'+i+'">载入</button>'
+      + '<button class="mini" data-a="save" data-i="'+i+'">保存</button>'
+      + '<button class="mini" data-a="del" data-i="'+i+'">清除</button></div>';
+    box.appendChild(row);
+  }
+}
+function renderSettings(){
+  $("#fName").value = cfg.name;
+  $("#fCycles").value = cfg.cycles; $("#fSets").value = cfg.sets;
+  $("#fPrep").value = cfg.prep; $("#fInterval").value = cfg.interval;
+  $("#fNotify").checked = cfg.notify; $("#fScript").value = cfg.script;
+  $("#fSound").value = cfg.sound; $("#fSoundBase").value = cfg.soundBase;
+  $("#fStartSound").checked = cfg.startSound;
+  $("#soundBaseRow").style.display = cfg.sound === "custom" ? "flex" : "none";
+  renderPeriods(); renderPresets();
+  const ph = buildPhases(cfg), t = totalMs(ph);
+  $("#totalNote").textContent = "共 "+ph.length+" 个阶段 · 总时长 "+Math.floor(t/60000)+" 分 "+Math.round(t%60000/1000)+" 秒"
+    + "（预调度通知上限 60，当前"+(ph.length<=60?"可用":"超限，请减少周期或组数")+"）";
+}
+function readSettings(){
+  const c = {
+    name:$("#fName").value,
+    cycles:$("#fCycles").value, sets:$("#fSets").value,
+    prep:$("#fPrep").value, interval:$("#fInterval").value,
+    periods:cfg.periods.slice(), notify:$("#fNotify").checked, script:$("#fScript").value,
+    sound:$("#fSound").value, soundBase:$("#fSoundBase").value,
+    startSound:$("#fStartSound").checked
+  };
+  const nc = normalize(c);
+  for (let i=0;i<nc.cycles;i++){
+    const w = document.querySelector('input[data-k="work"][data-i="'+i+'"]');
+    const r = document.querySelector('input[data-k="rest"][data-i="'+i+'"]');
+    if (w) nc.periods[i].work = clamp(w.value,1,3600,90);
+    if (r) nc.periods[i].rest = clamp(r.value,1,3600,60);
+  }
+  return nc;
+}
+
+$("#btnMain").addEventListener("click", ()=>{
+  if (S.status === "idle" || S.status === "done") start();
+  else if (S.status === "running") pause();
+  else resume();
+});
+$("#btnSkip").addEventListener("click", ()=>{ if (S.status !== "idle" && S.status !== "done") nextPhase(true); });
+$("#btnAbort").addEventListener("click", ()=>{ if (S.status !== "idle" && S.status !== "done") abortTraining(); });
+$("#btnSet").addEventListener("click", ()=>{ renderSettings(); $("#sheet").classList.remove("hidden"); });
+$("#btnClose").addEventListener("click", ()=>$("#sheet").classList.add("hidden"));
+$("#fSound").addEventListener("change", ()=>{
+  $("#soundBaseRow").style.display = $("#fSound").value === "custom" ? "flex" : "none";
+});
+$("#btnTestSound").addEventListener("click", ()=>{
+  const s = $("#fSound").value, b = $("#fSoundBase").value;
+  if (s !== cfg.sound || b !== cfg.soundBase) resetAudio();
+  cfg.sound = s; cfg.soundBase = b;       // 试听即时采用当前选择
+  initAudio();
+  ["start", ...SOUND_TYPES].forEach((k,i)=>setTimeout(()=>playBeep(k), i*720));
+  if (cfg.sound === "custom") setTimeout(()=>{
+    const bad = SOUND_TYPES.filter(k => audioMap[k] && audioMap[k].error);
+    if (bad.length) toast("音频加载失败：" + bad.map(k=>cfg.soundBase+"/"+k+".mp3").join("、"));
+  }, 2600);
+  toast("依次播放：阶段开始 / 训练 / 组间休息 / 运动间歇");
+});
+$("#fCycles").addEventListener("change", ()=>{ cfg = normalize({...cfg, cycles:$("#fCycles").value}); renderPeriods(); });
+$("#btnApply").addEventListener("click", ()=>{
+  const oldSound = cfg.sound, oldBase = cfg.soundBase;
+  cfg = readSettings();
+  if (cfg.sound !== oldSound || cfg.soundBase !== oldBase) resetAudio();
+  localStorage.setItem(LS.cfg, JSON.stringify(cfg));
+  renderSettings();
+  if (S.status === "idle" || S.status === "done"){ S.status = "idle"; localStorage.removeItem(LS.session); }
+  else toast("设置已保存，将在下次开始训练时生效");
+  render();
+});
+$("#presetRows").addEventListener("click", e=>{
+  const b = e.target.closest("button.mini"); if (!b) return;
+  const i = Number(b.dataset.i), a = b.dataset.a;
+  const inp = document.querySelector('input.pname[data-i="'+i+'"]');
+  const name = (inp && inp.value.trim()) || ("预设 "+(i+1));
+  if (a === "load"){
+    const c = slotCfg(presets[i]);
+    if (!c) { toast("该预设为空"); return; }
+    cfg = normalize({...c, name}); localStorage.setItem(LS.cfg, JSON.stringify(cfg));
+    renderSettings(); render(); toast("已载入「"+name+"」");
+  } else if (a === "save"){
+    presets[i] = { name, cfg:normalize({...readSettings(), name}) };
+    localStorage.setItem(LS.presets, JSON.stringify(presets));
+    cfg.name = name; localStorage.setItem(LS.cfg, JSON.stringify(cfg));
+    $("#fName").value = name;
+    renderPresets(); render(); toast("已保存到「"+name+"」");
+  } else {
+    presets[i] = null; localStorage.setItem(LS.presets, JSON.stringify(presets));
+    renderPresets(); toast("已清除「"+name+"」");
+  }
+});
+$("#presetRows").addEventListener("change", e=>{
+  const inp = e.target.closest("input.pname"); if (!inp) return;
+  const i = Number(inp.dataset.i);
+  const oldName = slotName(i, presets[i]);
+  const newName = inp.value.trim() || ("预设 "+(i+1));
+  const c = slotCfg(presets[i]);
+  presets[i] = { name:newName, cfg:c ? {...c, name:newName} : null };
+  localStorage.setItem(LS.presets, JSON.stringify(presets));
+  if (cfg.name === oldName){
+    cfg.name = newName; localStorage.setItem(LS.cfg, JSON.stringify(cfg));
+    $("#fName").value = newName; render();
+  }
+  inp.value = newName;
+  toast("名称已改为「"+newName+"」");
+});
+
+restoreSession();
+render();
+if (localStorage.getItem(LS.sync) === "1"){
+  localStorage.removeItem(LS.sync);
+  setTimeout(()=>toast("锁屏通知已同步，计时按绝对时间继续"), 400);
+}
+setInterval(tick, 100);
+</script>
+</body>
+</html>
