@@ -139,12 +139,37 @@ input[type=checkbox] { width:20px; height:20px; accent-color:#E9A6B6; }
 .prow .pn { width:66px; flex:0 0 auto; font-weight:500; }
 .prow input { width:66px; }
 .note { font-size:12px; opacity:.6; line-height:1.65; margin:10px 0 0; }
-.prow.preset { flex-direction:column; align-items:stretch; gap:9px; }
-.phead { display:flex; align-items:center; gap:10px; }
-.pname { width:130px; font-size:13px; padding:7px 9px; }
-.pacts { display:flex; gap:8px; justify-content:flex-end; }
+.customize {
+  margin:12px 0 14px 12px; padding:14px 14px 8px;
+  background:#F1EFEC; border:1px solid var(--line); border-radius:12px;
+}
+.chead { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; }
+.chead .ct { font-size:13px; font-weight:500; }
+.chead select { max-width:110px; font-size:13px; padding:6px 8px; }
+.crow { display:flex; align-items:center; gap:8px; padding:8px 0; font-size:13px; border-bottom:1px solid rgba(74,69,80,.08); }
+.crow:last-child { border-bottom:none; }
+.crow .cn { width:86px; flex:0 0 auto; font-weight:500; }
+.crow input { width:62px; }
+.slot-select { max-width:170px; }
+.prow.preset { gap:10px; flex-wrap:wrap; }
+.phead { display:flex; align-items:center; gap:8px; flex:1 1 190px; min-width:0; flex-wrap:wrap; }
+.pname { flex:1 1 140px; min-width:0; width:auto; font-size:13px; padding:7px 9px; }
+.pinfo { display:flex; align-items:center; gap:8px; flex:0 0 auto; }
+.pdesc { font-size:12px; opacity:.6; white-space:nowrap; }
+.ptag { font-size:12px; opacity:.5; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .mini { flex:0 0 auto; font-size:12px; padding:7px 11px; border-radius:9px; background:#F1EFEC; }
 .apply { margin-top:26px; width:100%; padding:15px; background:#E9A6B6; border-color:transparent; }
+.confirm {
+  position:absolute; inset:0; z-index:10; display:flex;
+  align-items:center; justify-content:center; background:rgba(40,36,44,.45); padding:24px;
+}
+.confirm.hidden { display:none; }
+.confirm .card { width:100%; max-width:320px; background:#FBFAF8; border-radius:16px; padding:22px 20px 16px; }
+.confirm h4 { font-size:16px; font-weight:500; margin:0 0 10px; }
+.confirm p { font-size:13px; line-height:1.6; opacity:.7; margin:0 0 18px; }
+.confirm .cacts { display:flex; gap:10px; }
+.confirm .cacts button { flex:1; padding:12px 8px; font-size:14px; border-radius:10px; }
+.confirm .danger { background:#E9A6B6; border-color:transparent; }
 </style>
 </head>
 <body>
@@ -180,43 +205,38 @@ input[type=checkbox] { width:20px; height:20px; accent-color:#E9A6B6; }
   <header><span>设置</span><button id="btnClose">完成</button></header>
   <div class="sheet-body">
     <h3>基础参数</h3>
-    <div class="row"><span class="lab">方案名称（左上角显示）</span><input type="text" id="fName" placeholder="默认方案"></div>
-    <div class="row"><span class="lab">训练周期数</span><input type="number" id="fCycles" min="1" max="12"><span class="unit">个</span></div>
-    <div class="row"><span class="lab">每周期训练组数</span><input type="number" id="fSets" min="1" max="10"><span class="unit">组</span></div>
-    <div class="row"><span class="lab">开始前倒数</span><input type="number" id="fPrep" min="0" max="120"><span class="unit">秒</span></div>
-    <div class="row"><span class="lab">运动间歇（换周期）</span><input type="number" id="fInterval" min="0" max="600"><span class="unit">秒</span></div>
+    <div class="row"><span class="lab">方案名称</span><select id="fSlot" class="slot-select"></select></div>
+    <div class="row"><span class="lab">训练动作</span><input type="number" id="fCycles" min="1" max="12"><span class="unit">种</span></div>
 
-    <h3>依次设置各周期时长</h3>
-    <div class="note">每个周期内所有组共用该周期的「组内训练」与「组间休息」时长；组间休息出现在相邻两组之间。</div>
-    <div id="periodRows"></div>
-
-    <h3>提示音</h3>
-    <div class="row"><span class="lab">音色风格</span>
-      <select id="fSound">
-        <option value="bell">风铃（柔和，推荐）</option>
-        <option value="xyl">木琴（清脆短促）</option>
-        <option value="ding">叮咚（双音上行）</option>
-        <option value="pure">纯音（机械嘀声）</option>
-        <option value="custom">自定义音频文件</option>
-      </select>
+    <div class="customize">
+      <div class="chead"><span class="ct">训练动作定制</span>
+        <select id="fPeriodMode"><option value="default">默认</option><option value="custom">定制</option></select>
+      </div>
+      <div id="periodRows"></div>
     </div>
-    <div class="row" id="soundBaseRow"><span class="lab">自定义音频目录</span><input type="text" id="fSoundBase" placeholder="sounds"></div>
-    <div class="row"><span class="lab">每个阶段开始时响一声</span><input type="checkbox" id="fStartSound"></div>
-    <div class="note">阶段开始音是「低→高」双音连击，与末 3 秒的单声提示音在形态和音区上都不同，一听便知是新阶段开始。前四种风格由网页本地合成，无需额外文件、无版权问题；末 3 秒的三种音色按训练 / 组间休息 / 运动间歇由高到低区分。选「自定义音频文件」时，把 work.mp3、rest.mp3、interval.mp3 放进所填目录（相对网页地址），支持 mp3 / wav / m4a / aac；可另放 start.mp3 作为开始音，没放则自动用合成的双音连击。</div>
-    <div class="row"><span class="lab">试听开始音与末 3 秒提示音</span><button class="mini" id="btnTestSound">试听</button></div>
-    <div class="note">每个阶段开始（含 5 秒准备、每次阶段切换与跳过）响一声开始音；每个阶段最后 3 秒每秒响一声末 3 秒提示音。暂停后「继续」不重播开始音。点「试听」会依次播 4 声并即时采用上面选的风格。若试听无声，请调高媒体音量、关闭侧边静音键，并确认在 iPhone Safari 中打开而非电脑预览。</div>
+
+    <div class="row"><span class="lab">每种动作训练组数</span><input type="number" id="fSets" min="1" max="10"><span class="unit">组</span></div>
+    <div class="row"><span class="lab">运动间歇（换动作）</span><input type="number" id="fInterval" min="0" max="600"><span class="unit">秒</span></div>
+
+    <h3>预设（5 个）</h3>
+    <div class="note">在上方「方案名称」下拉切换当前预设。</div>
+    <div id="presetRows"></div>
 
     <h3>锁屏通知（Scriptable，可选）</h3>
     <div class="row"><span class="lab">启用并自动重排通知</span><input type="checkbox" id="fNotify"></div>
     <div class="row"><span class="lab">脚本名</span><input type="text" id="fScript" placeholder="HIIT-Notify"></div>
     <div class="note">需先在 Scriptable 中新建同名脚本并粘贴 HIIT-Notify.js。开启后，「开始 / 继续 / 跳过」会跳转到 Scriptable 同步通知，请点左上角「返回」回到本页；暂停与中止会取消全部待发通知。跳转期间计时按绝对时间继续，不会漂移。</div>
 
-    <h3>预设（5 个）</h3>
-    <div class="note">可直接修改名称，改完自动保存；点「保存」把当前设置存入该槽位。</div>
-    <div id="presetRows"></div>
-
     <button class="apply" id="btnApply">保存并应用</button>
     <div class="note" id="totalNote"></div>
+  </div>
+</div>
+
+<div class="confirm hidden" id="confirm">
+  <div class="card">
+    <h4>恢复默认</h4>
+    <p id="confirmMsg"></p>
+    <div class="cacts"><button id="confirmCancel">取消</button><button class="danger" id="confirmOk">确定恢复</button></div>
   </div>
 </div>
 
@@ -225,7 +245,7 @@ input[type=checkbox] { width:20px; height:20px; accent-color:#E9A6B6; }
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
-const LS = { cfg:"hiit.cfg", presets:"hiit.presets", session:"hiit.session", sync:"hiit.sync" };
+const LS = { cfg:"hiit.cfg", presets:"hiit.presets", session:"hiit.session", sync:"hiit.sync", slot:"hiit.slot" };
 const COLORS = { idle:"#F2EFEA", prep:"#F6E3A1", work:"#F5B8C4", rest:"#B9E4D0", interval:"#B6D8F2", done:"#D8C6EF" };
 // NAMES = 正式阶段名（用于「接下来：」预告与锁屏通知）；NOW = 环内「正在进行」的状态字样
 const NAMES  = { idle:"准备就绪", prep:"准备", work:"组内训练", rest:"组间休息", interval:"运动间歇", done:"训练完成" };
@@ -244,15 +264,16 @@ const SOUND = {
   custom:  { kind:"custom", freqs:[], dur:0 }
 };
 const SOUND_TYPES = ["work","rest","interval"];   // 末 3 秒提示音（按阶段类型区分）
-const AUDIO_KEYS  = ["work","rest","interval","start"]; // start = 阶段开始音，独立元素预加载
+const AUDIO_KEYS  = ["work","rest","interval","start","startRest"]; // 末3秒三音 + 训练开始音 + 休息开始音
 const esc = s => String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const clamp = (v,a,b,d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(b,Math.max(a,Math.round(n))) : d; };
 const defCfg = () => ({
   name:"默认方案",
-  cycles:7, sets:3, prep:5, interval:90,
+  cycles:7, sets:3, prep:3, interval:90,
   periods:Array.from({length:7},()=>({work:90,rest:60})),
   notify:false, script:"HIIT-Notify",
-  sound:"bell", soundBase:"sounds", startSound:true
+  sound:"bell", soundBase:"sounds", startSound:true,
+  periodMode:"default"
 });
 function normalize(c){
   const cycles = clamp(c.cycles,1,12,7), sets = clamp(c.sets,1,10,3);
@@ -264,14 +285,15 @@ function normalize(c){
   return {
     name:((c.name || "默认方案") + "").trim().slice(0,20) || "默认方案",
     cycles, sets,
-    prep:clamp(c.prep,0,120,5),
+    prep:3,                                   // 准备阶段固定 3 秒，不再暴露设置
     interval:clamp(c.interval,0,600,90),
     periods,
     notify:!!c.notify,
     script:(c.script || "HIIT-Notify").trim() || "HIIT-Notify",
     sound:SOUND[c.sound] ? c.sound : "bell",
     soundBase:((c.soundBase || "sounds") + "").trim().replace(/\/+$/,"") || "sounds",
-    startSound:c.startSound === undefined ? true : !!c.startSound
+    startSound:c.startSound === undefined ? true : !!c.startSound,
+    periodMode:c.periodMode === "custom" ? "custom" : "default"
   };
 }
 function loadCfg(){
@@ -284,6 +306,12 @@ function loadPresets(){
 }
 let cfg = loadCfg();
 let presets = loadPresets();
+let activeSlot = clamp(localStorage.getItem(LS.slot),0,4,0);
+// 首次进入时，让下拉选中与当前方案名一致的预设
+if (localStorage.getItem(LS.slot) === null){
+  const hit = presets.findIndex((p,i)=>p && slotName(i,p) === cfg.name);
+  if (hit >= 0) activeSlot = hit;
+}
 
 function buildPhases(c){
   const a = [];
@@ -390,20 +418,25 @@ function tone(st, freq, sec){
   return out;
 }
 function synth(st, freq){ return wavURI(tone(st, freq, st.dur)); }
-// 阶段开始音：低→高「哒-哒」双音连击，与末 3 秒的单声形成明显区分
-function synthStart(st){
+// 阶段开始音：紧促双音连击，与末 3 秒的单声形成明显区分
+// down=false → 低→高「咚噔」（训练/准备开始）；down=true → 高→低「噔咚」（休息开始）
+function synthStart(st, down){
   const unit = Math.min(st.dur || 0.3, 0.24);
-  const gap  = Math.floor(WAV_RATE*0.14);
+  const gap  = Math.floor(WAV_RATE*0.06);
   const base = st.freqs[0] || 660;
-  const a = tone(st, base*0.62, unit);   // 低音，明显低于末 3 秒的训练音
-  const b = tone(st, base*0.93, unit);   // 上行
+  const lo = base*0.62, hi = base*0.93;   // 均低于末 3 秒的训练音
+  const a = tone(st, down ? hi : lo, unit);
+  const b = tone(st, down ? lo : hi, unit);
   const out = new Float32Array(a.length + gap + b.length);
   out.set(a, 0); out.set(b, a.length + gap);
   return wavURI(out);
 }
 function soundSrc(type){
   const st = SOUND[cfg.sound] || SOUND.bell;
-  if (type === "start") return st.kind === "custom" ? cfg.soundBase + "/start.mp3" : synthStart(st);
+  if (type === "start" || type === "startRest"){
+    if (st.kind === "custom") return cfg.soundBase + "/" + type + ".mp3";
+    return synthStart(st, type === "startRest");
+  }
   const i = SOUND_TYPES.indexOf(type);
   if (st.kind === "custom") return cfg.soundBase + "/" + type + ".mp3";
   return synth(st, st.freqs[i < 0 ? 0 : i]);
@@ -419,9 +452,9 @@ function initAudio(){
   for (const k of AUDIO_KEYS){
     const a = new Audio(); a.preload = "auto"; a.volume = 1;
     a.src = soundSrc(k);
-    // 自定义模式下没有 start.mp3 时，自动回退到合成的双音连击
-    if (k === "start" && cfg.sound === "custom")
-      a.onerror = ()=>{ if (audioMap && audioMap.start === a){ a.src = synthStart(SOUND.bell); a.load(); } };
+    // 自定义模式下缺开始音文件时，自动回退到对应方向的合成双音
+    if ((k === "start" || k === "startRest") && cfg.sound === "custom")
+      a.onerror = ()=>{ if (audioMap && audioMap[k] === a){ a.src = synthStart(SOUND.bell, k === "startRest"); a.load(); } };
     a.load();
     audioMap[k] = a; BEEP[k] = a.src;
   }
@@ -439,8 +472,15 @@ function playBeep(type){
     const p = a.play(); if (p && p.catch) p.catch(()=>{});
   } catch(e){}
 }
-// 每个阶段开始时响一声；暂停后「继续」不视为新阶段，不重播
-function phaseStartSound(){ if (cfg.startSound && BEEP.start) playBeep("start"); }
+// 每个阶段开始时响一声；训练/准备用「咚噔」，组间休息与运动间歇用「噔咚」
+// 暂停后「继续」不视为新阶段，不重播
+function phaseStartSound(){
+  if (!cfg.startSound) return;
+  const p = S.phases[S.idx];
+  if (!p) return;
+  const key = (p.type === "rest" || p.type === "interval") ? "startRest" : "start";
+  if (BEEP[key]) playBeep(key);
+}
 
 let wakeLock = null;
 async function requestWakeLock(){
@@ -530,7 +570,7 @@ function render(){
     const ph = buildPhases(cfg);
     $("#time").textContent = fmt(ph[0] ? ph[0].dur*1000 : 0);
     $("#phase").textContent = "点击开始";
-    $("#sub").textContent = cfg.cycles+" 周期 × "+cfg.sets+" 组 · 共 "+Math.round(totalMs(ph)/60000)+" 分钟";
+    $("#sub").textContent = cfg.cycles+" 种动作各 "+cfg.sets+" 组 · 共 "+Math.round(totalMs(ph)/60000)+" 分钟";
     $("#meta").textContent = "";
     setRing(100);
     $("#metaline").style.visibility = "hidden";
@@ -552,7 +592,7 @@ function render(){
   const left = calcLeft();
   $("#time").textContent = fmt(left);
   $("#phase").textContent = NOW[p.type] || NAMES[p.type];
-  $("#meta").textContent = p.cycle ? ("第 "+p.cycle+"/"+cfg.cycles+" 周期" + (p.set ? " · 第 "+p.set+"/"+cfg.sets+" 组" : "")) : "";
+  $("#meta").textContent = p.cycle ? ("训练动作 "+p.cycle + (p.set ? " · 第 "+p.set+"/"+cfg.sets+" 组" : "")) : "";
   const nx = S.phases[S.idx+1];
   $("#sub").textContent = nx ? ("接下来：" + NAMES[nx.type]) : "最后一个阶段";
   // 分母恒用阶段表时长，暂停/继续后环与总进度条都从冻结处续上，不归零
@@ -570,14 +610,26 @@ function render(){
 // 设置页
 function renderPeriods(){
   const box = $("#periodRows"); box.innerHTML = "";
-  for (let i=0;i<cfg.cycles;i++){
-    const p = cfg.periods[i];
-    const row = document.createElement("div"); row.className = "prow";
-    row.innerHTML = '<span class="pn">第 '+(i+1)+' 周期</span>'
-      + '<span class="unit">训练</span><input type="number" data-k="work" data-i="'+i+'" value="'+p.work+'"><span class="unit">秒</span>'
-      + '<span class="unit">组间休息</span><input type="number" data-k="rest" data-i="'+i+'" value="'+p.rest+'"><span class="unit">秒</span>';
+  const custom = cfg.periodMode === "custom";
+  const n = custom ? cfg.cycles : 1;
+  for (let j=0;j<n;j++){
+    const p = cfg.periods[custom ? j : 0];
+    const di = custom ? j : -1;
+    const row = document.createElement("div"); row.className = "crow";
+    row.innerHTML = '<span class="cn">'+(custom ? "训练动作 "+(j+1) : "全部动作")+'</span>'
+      + '<span class="unit">训练</span><input type="number" data-k="work" data-i="'+di+'" value="'+p.work+'"><span class="unit">秒</span>'
+      + '<span class="unit">组间休息</span><input type="number" data-k="rest" data-i="'+di+'" value="'+p.rest+'"><span class="unit">秒</span>';
     box.appendChild(row);
   }
+}
+function renderSlotSelect(){
+  const sel = $("#fSlot"); sel.innerHTML = "";
+  for (let i=0;i<5;i++){
+    const o = document.createElement("option");
+    o.value = String(i); o.textContent = (i+1)+"-"+slotName(i,presets[i]);
+    sel.appendChild(o);
+  }
+  sel.value = String(activeSlot);
 }
 function slotCfg(slot){
   if (!slot) return null;
@@ -587,50 +639,73 @@ function slotCfg(slot){
 }
 function slotName(i, slot){ return (slot && slot.name) ? slot.name : ("预设 "+(i+1)); }
 function presetSummary(c){
-  if (!c) return "空";
-  return c.cycles+"周期 × "+c.sets+"组 · "+c.periods[0].work+"/"+c.periods[0].rest+"秒";
+  if (!c) return '<span class="pdesc">空</span>';
+  const p0 = (c.periods && c.periods[0]) ? c.periods[0] : {work:90,rest:60};
+  const tag = c.periodMode === "custom" ? "定制" : (p0.work+"/"+p0.rest+"秒");
+  return '<span class="pdesc">'+c.cycles+"种动作各"+c.sets+'组</span><span class="ptag">'+esc(tag)+'</span>';
 }
 function renderPresets(){
   const box = $("#presetRows"); box.innerHTML = "";
   for (let i=0;i<5;i++){
     const slot = presets[i], c = slotCfg(slot);
     const row = document.createElement("div"); row.className = "prow preset";
-    row.innerHTML = '<div class="phead"><input type="text" class="pname" data-i="'+i+'" value="'+esc(slotName(i,slot))+'" placeholder="预设名称"><span class="val">'+presetSummary(c)+'</span></div>'
-      + '<div class="pacts">'
-      + '<button class="mini" data-a="load" data-i="'+i+'">载入</button>'
-      + '<button class="mini" data-a="save" data-i="'+i+'">保存</button>'
-      + '<button class="mini" data-a="del" data-i="'+i+'">清除</button></div>';
+    row.innerHTML = '<div class="phead"><input type="text" class="pname" data-i="'+i+'" value="'+esc(slotName(i,slot))+'" placeholder="预设名称"><div class="pinfo">'+presetSummary(c)+'</div></div>'
+      + '<button class="mini" data-a="reset" data-i="'+i+'">恢复默认</button>';
     box.appendChild(row);
   }
 }
-function renderSettings(){
-  $("#fName").value = cfg.name;
-  $("#fCycles").value = cfg.cycles; $("#fSets").value = cfg.sets;
-  $("#fPrep").value = cfg.prep; $("#fInterval").value = cfg.interval;
-  $("#fNotify").checked = cfg.notify; $("#fScript").value = cfg.script;
-  $("#fSound").value = cfg.sound; $("#fSoundBase").value = cfg.soundBase;
-  $("#fStartSound").checked = cfg.startSound;
-  $("#soundBaseRow").style.display = cfg.sound === "custom" ? "flex" : "none";
-  renderPeriods(); renderPresets();
+function updateTotalNote(){
   const ph = buildPhases(cfg), t = totalMs(ph);
   $("#totalNote").textContent = "共 "+ph.length+" 个阶段 · 总时长 "+Math.floor(t/60000)+" 分 "+Math.round(t%60000/1000)+" 秒"
-    + "（预调度通知上限 60，当前"+(ph.length<=60?"可用":"超限，请减少周期或组数")+"）";
+    + "（预调度通知上限 60，当前"+(ph.length<=60?"可用":"超限，请减少动作或组数")+"）";
+}
+// 修改任意参数后立即写回当前预设，无需再点「保存并应用」
+function autoSave(){
+  cfg = readSettings();
+  presets[activeSlot] = { name:cfg.name, cfg:normalize({...cfg}) };
+  localStorage.setItem(LS.presets, JSON.stringify(presets));
+  localStorage.setItem(LS.cfg, JSON.stringify(cfg));
+  // 把规范化后的数值回写输入框（不重建 DOM，避免打字时失焦）
+  $("#fCycles").value = cfg.cycles; $("#fSets").value = cfg.sets; $("#fInterval").value = cfg.interval;
+  document.querySelectorAll('#periodRows input').forEach(inp=>{
+    const j = Number(inp.dataset.i), p = cfg.periods[j < 0 ? 0 : j];
+    if (p && inp.dataset.k) inp.value = p[inp.dataset.k];
+  });
+  renderSlotSelect(); renderPresets(); updateTotalNote(); render();
+}
+function renderSettings(){
+  $("#fCycles").value = cfg.cycles; $("#fSets").value = cfg.sets;
+  $("#fInterval").value = cfg.interval;
+  $("#fNotify").checked = cfg.notify; $("#fScript").value = cfg.script;
+  $("#fPeriodMode").value = cfg.periodMode;
+  renderSlotSelect(); renderPeriods(); renderPresets(); updateTotalNote();
 }
 function readSettings(){
+  const ni = document.querySelector('input.pname[data-i="'+activeSlot+'"]');
   const c = {
-    name:$("#fName").value,
+    name:(ni && ni.value.trim()) || slotName(activeSlot, presets[activeSlot]),
     cycles:$("#fCycles").value, sets:$("#fSets").value,
-    prep:$("#fPrep").value, interval:$("#fInterval").value,
+    interval:$("#fInterval").value,
     periods:cfg.periods.slice(), notify:$("#fNotify").checked, script:$("#fScript").value,
-    sound:$("#fSound").value, soundBase:$("#fSoundBase").value,
-    startSound:$("#fStartSound").checked
+    sound:cfg.sound, soundBase:cfg.soundBase, startSound:cfg.startSound,
+    periodMode:$("#fPeriodMode").value
   };
   const nc = normalize(c);
-  for (let i=0;i<nc.cycles;i++){
-    const w = document.querySelector('input[data-k="work"][data-i="'+i+'"]');
-    const r = document.querySelector('input[data-k="rest"][data-i="'+i+'"]');
-    if (w) nc.periods[i].work = clamp(w.value,1,3600,90);
-    if (r) nc.periods[i].rest = clamp(r.value,1,3600,60);
+  const custom = nc.periodMode === "custom";
+  const count = custom ? nc.cycles : 1;
+  for (let j=0;j<count;j++){
+    const di = custom ? j : -1;
+    const w = document.querySelector('input[data-k="work"][data-i="'+di+'"]');
+    const r = document.querySelector('input[data-k="rest"][data-i="'+di+'"]');
+    const wv = w ? clamp(w.value,1,3600,90) : null;
+    const rv = r ? clamp(r.value,1,3600,60) : null;
+    if (custom){
+      if (wv !== null) nc.periods[j].work = wv;
+      if (rv !== null) nc.periods[j].rest = rv;
+    } else {
+      if (wv !== null) nc.periods.forEach(p=>p.work = wv);
+      if (rv !== null) nc.periods.forEach(p=>p.rest = rv);
+    }
   }
   return nc;
 }
@@ -644,66 +719,68 @@ $("#btnSkip").addEventListener("click", ()=>{ if (S.status !== "idle" && S.statu
 $("#btnAbort").addEventListener("click", ()=>{ if (S.status !== "idle" && S.status !== "done") abortTraining(); });
 $("#btnSet").addEventListener("click", ()=>{ renderSettings(); $("#sheet").classList.remove("hidden"); });
 $("#btnClose").addEventListener("click", ()=>$("#sheet").classList.add("hidden"));
-$("#fSound").addEventListener("change", ()=>{
-  $("#soundBaseRow").style.display = $("#fSound").value === "custom" ? "flex" : "none";
+// 设置页内任意参数变更 → 立即写回当前预设（预设名称与下拉切换各自单独处理）
+$("#sheet").addEventListener("change", e=>{
+  if (e.target.id === "fSlot" || e.target.closest("input.pname")) return;
+  if (e.target.id === "fCycles"){ cfg = normalize({...cfg, cycles:$("#fCycles").value}); renderPeriods(); }
+  if (e.target.id === "fPeriodMode"){
+    cfg.periodMode = $("#fPeriodMode").value === "custom" ? "custom" : "default";
+    renderPeriods();
+  }
+  autoSave();
 });
-$("#btnTestSound").addEventListener("click", ()=>{
-  const s = $("#fSound").value, b = $("#fSoundBase").value;
-  if (s !== cfg.sound || b !== cfg.soundBase) resetAudio();
-  cfg.sound = s; cfg.soundBase = b;       // 试听即时采用当前选择
-  initAudio();
-  ["start", ...SOUND_TYPES].forEach((k,i)=>setTimeout(()=>playBeep(k), i*720));
-  if (cfg.sound === "custom") setTimeout(()=>{
-    const bad = SOUND_TYPES.filter(k => audioMap[k] && audioMap[k].error);
-    if (bad.length) toast("音频加载失败：" + bad.map(k=>cfg.soundBase+"/"+k+".mp3").join("、"));
-  }, 2600);
-  toast("依次播放：阶段开始 / 训练 / 组间休息 / 运动间歇");
-});
-$("#fCycles").addEventListener("change", ()=>{ cfg = normalize({...cfg, cycles:$("#fCycles").value}); renderPeriods(); });
-$("#btnApply").addEventListener("click", ()=>{
-  const oldSound = cfg.sound, oldBase = cfg.soundBase;
-  cfg = readSettings();
-  if (cfg.sound !== oldSound || cfg.soundBase !== oldBase) resetAudio();
+$("#fSlot").addEventListener("change", ()=>{
+  activeSlot = clamp($("#fSlot").value,0,4,0);
+  localStorage.setItem(LS.slot, String(activeSlot));
+  const c = slotCfg(presets[activeSlot]);
+  cfg = normalize({...(c || defCfg()), name:slotName(activeSlot, presets[activeSlot])});
   localStorage.setItem(LS.cfg, JSON.stringify(cfg));
-  renderSettings();
-  if (S.status === "idle" || S.status === "done"){ S.status = "idle"; localStorage.removeItem(LS.session); }
-  else toast("设置已保存，将在下次开始训练时生效");
-  render();
+  renderSettings(); render();
+  toast("已切换到「"+slotName(activeSlot, presets[activeSlot])+"」");
+});
+$("#btnApply").addEventListener("click", ()=>{
+  autoSave();
+  if (S.status === "idle" || S.status === "done"){
+    S.status = "idle"; localStorage.removeItem(LS.session); render();
+    toast("已保存到「"+cfg.name+"」");
+  } else toast("设置已保存，将在下次开始训练时生效");
+});
+let pendingReset = -1;
+function askReset(i){
+  pendingReset = i;
+  $("#confirmMsg").textContent = "将把「"+slotName(i,presets[i])+"」恢复为默认参数（7 种动作各 3 组、训练 90 秒、组间休息 60 秒、运动间歇 90 秒），此操作不可撤销。";
+  $("#confirm").classList.remove("hidden");
+}
+$("#confirmCancel").addEventListener("click", ()=>{ pendingReset = -1; $("#confirm").classList.add("hidden"); });
+$("#confirmOk").addEventListener("click", ()=>{
+  if (pendingReset < 0) return;
+  const i = pendingReset; pendingReset = -1;
+  $("#confirm").classList.add("hidden");
+  const name = "预设 "+(i+1);
+  presets[i] = { name, cfg:normalize({...defCfg(), name}) };
+  localStorage.setItem(LS.presets, JSON.stringify(presets));
+  if (i === activeSlot){
+    cfg = normalize({...slotCfg(presets[i]), name});
+    localStorage.setItem(LS.cfg, JSON.stringify(cfg));
+  }
+  renderSettings(); render();
+  toast("「"+name+"」已恢复默认");
 });
 $("#presetRows").addEventListener("click", e=>{
   const b = e.target.closest("button.mini"); if (!b) return;
-  const i = Number(b.dataset.i), a = b.dataset.a;
-  const inp = document.querySelector('input.pname[data-i="'+i+'"]');
-  const name = (inp && inp.value.trim()) || ("预设 "+(i+1));
-  if (a === "load"){
-    const c = slotCfg(presets[i]);
-    if (!c) { toast("该预设为空"); return; }
-    cfg = normalize({...c, name}); localStorage.setItem(LS.cfg, JSON.stringify(cfg));
-    renderSettings(); render(); toast("已载入「"+name+"」");
-  } else if (a === "save"){
-    presets[i] = { name, cfg:normalize({...readSettings(), name}) };
-    localStorage.setItem(LS.presets, JSON.stringify(presets));
-    cfg.name = name; localStorage.setItem(LS.cfg, JSON.stringify(cfg));
-    $("#fName").value = name;
-    renderPresets(); render(); toast("已保存到「"+name+"」");
-  } else {
-    presets[i] = null; localStorage.setItem(LS.presets, JSON.stringify(presets));
-    renderPresets(); toast("已清除「"+name+"」");
-  }
+  if (b.dataset.a === "reset") askReset(Number(b.dataset.i));
 });
 $("#presetRows").addEventListener("change", e=>{
   const inp = e.target.closest("input.pname"); if (!inp) return;
   const i = Number(inp.dataset.i);
-  const oldName = slotName(i, presets[i]);
   const newName = inp.value.trim() || ("预设 "+(i+1));
   const c = slotCfg(presets[i]);
   presets[i] = { name:newName, cfg:c ? {...c, name:newName} : null };
   localStorage.setItem(LS.presets, JSON.stringify(presets));
-  if (cfg.name === oldName){
+  if (i === activeSlot){
     cfg.name = newName; localStorage.setItem(LS.cfg, JSON.stringify(cfg));
-    $("#fName").value = newName; render();
   }
-  inp.value = newName;
+  renderSlotSelect(); renderPresets(); render();
   toast("名称已改为「"+newName+"」");
 });
 

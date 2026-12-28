@@ -3,7 +3,7 @@
 // 调用方式（由 PWA 自动发出，无需手动）：
 //   scriptable:///run/HIIT-Notify?cmd=sync&t0=<当前阶段开始时间戳>&plan=<阶段表>&back=<PWA地址>
 //   scriptable:///run/HIIT-Notify?cmd=cancel&back=<PWA地址>
-// plan 每项格式：类型:秒数:周期:组，逗号分隔；类型 p=准备 w=组内训练 r=组间休息 i=运动间歇
+// plan 每项格式：类型:秒数:动作:组，逗号分隔；类型 p=准备 w=组内训练 r=组间休息 i=运动间歇
 
 const P = args.queryParameters || {};
 const dec = v => { try { return decodeURIComponent(v); } catch (e) { return v; } };
@@ -40,7 +40,7 @@ if (cmd !== "cancel") {
       const n = new Notification();
       n.identifier = PREFIX + batch + "." + k;
       n.title = TITLE[type] || "训练";
-      n.subtitle = cyc ? ("第 " + cyc + " 周期" + (set ? " · 第 " + set + " 组" : "")) : "HIIT";
+      n.subtitle = cyc ? ("训练动作 " + cyc + (set ? " · 第 " + set + " 组" : "")) : "HIIT";
       n.body = dur + " 秒 · 到下一条提示切换";
       n.sound = SOUND[type] || "default";       // 默认 null 为静音，必须显式设置
       n.threadIdentifier = THREAD;              // 通知叠成一组，不刷屏
@@ -58,7 +58,7 @@ if (cmd !== "cancel") {
     n.identifier = PREFIX + batch + ".done";
     n.title = "训练完成";
     n.subtitle = "HIIT";
-    n.body = "全部周期结束，记得拉伸";
+    n.body = "全部动作结束，记得拉伸";
     n.sound = "complete";
     n.threadIdentifier = THREAD;
     if (back) n.openURL = back;
