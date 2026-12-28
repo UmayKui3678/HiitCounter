@@ -229,7 +229,7 @@ input[type=checkbox] { width:20px; height:20px; accent-color:#E9A6B6; }
     <h3>锁屏通知（Scriptable，可选）</h3>
     <div class="row"><span class="lab">启用并自动重排通知</span><input type="checkbox" id="fNotify"></div>
     <div class="row"><span class="lab">脚本名</span><input type="text" id="fScript" placeholder="HIIT-Notify"></div>
-    <div class="note">需先在 Scriptable 中新建同名脚本并粘贴 HIIT-Notify.js。开启后，「开始 / 继续 / 跳过」会跳转到 Scriptable 同步通知，请点左上角「返回」回到本页；暂停与中止会取消全部待发通知。跳转期间计时按绝对时间继续，不会漂移。</div>
+    <div class="note">仅 iOS 可用。需先在 Scriptable 中新建同名脚本并粘贴 HIIT-Notify.js。开启后，「开始 / 继续 / 跳过」会跳转到 Scriptable 同步通知，请点左上角「返回」回到本页；暂停与中止会取消全部待发通知。跳转期间计时按绝对时间继续，不会漂移。</div>
 
     <div class="note" id="totalNote"></div>
   </div>
@@ -330,7 +330,7 @@ function buildPhases(c){
   return a;
 }
 
-let S = { phases:[], idx:0, phaseStart:null, remaining:0, status:"idle", lastBeep:null };
+let S = { phases:[], idx:0, phaseStart:null, remaining:0, status:"idle" };
 function totalMs(ph){ return ph.reduce((s,p)=>s+p.dur*1000,0); }
 function saveSession(){
   localStorage.setItem(LS.session, JSON.stringify({
@@ -346,7 +346,7 @@ function restoreSession(){
     const sig = cfg.cycles+"x"+cfg.sets+"/"+cfg.periods.map(p=>p.work+"-"+p.rest).join(",");
     if (s.sig !== sig || !phases.length || s.idx >= phases.length) return;
     S = { phases, idx:s.idx, phaseStart:s.phaseStart, remaining:s.remaining,
-          status:s.status, lastBeep:null };
+          status:s.status };
   } catch(e){}
 }
 function calcLeft(){
@@ -444,8 +444,11 @@ function soundSrc(type){
   if (st.kind === "custom") return cfg.soundBase + "/" + type + ".mp3";
   return synth(st, st.freqs[i < 0 ? 0 : i]);
 }
+const POOL_SIZE = 3;   // 每种音色预建 3 个元素轮转，避免同一个元素连续 seek 引起 iOS 静默失败
+const beepCursor = {};
 function resetAudio(){
-  if (audioMap) for (const k in audioMap) { try { audioMap[k].pause(); } catch(e){} }
+  if (audioMap) for (const k in audioMap)
+    for (const a of audioMap[k]) { try { a.pause(); } catch(e){} }
   audioMap = null;
   for (const k in BEEP) delete BEEP[k];
 }
@@ -453,36 +456,89 @@ function initAudio(){
   if (audioMap) return;
   audioMap = {};
   for (const k of AUDIO_KEYS){
-    const a = new Audio(); a.preload = "auto"; a.volume = 1;
-    a.src = soundSrc(k);
-    // 自定义模式下缺开始音文件时，自动回退到对应方向的合成双音
-    if ((k === "start" || k === "startRest") && cfg.sound === "custom")
-      a.onerror = ()=>{ if (audioMap && audioMap[k] === a){ a.src = synthStart(SOUND.bell, k === "startRest"); a.load(); } };
-    a.load();
-    audioMap[k] = a; BEEP[k] = a.src;
+    const src = soundSrc(k);
+    audioMap[k] = [];
+    for (let n=0; n<POOL_SIZE; n++){
+      const a = new Audio(); a.preload = "auto"; a.volume = 1; a.src = src;
+      // 自定义模式下缺开始音文件时，自动回退到对应方向的合成双音
+      if ((k === "start" || k === "startRest") && cfg.sound === "custom")
+        a.onerror = ()=>{ if (audioMap && audioMap[k].includes(a)){ a.src = synthStart(SOUND.bell, k === "startRest"); a.load(); } };
+      a.load();
+      audioMap[k].push(a);
+    }
+    BEEP[k] = src;
   }
-  // 用户手势内静音播放一次解锁 iOS 音频会话；用独立极短音，不占用四个播放元素的音量状态
+  // 用户手势内静音播放一次解锁 iOS 音频会话；用独立极短音，不占用播放池的音量状态
   const u = new Audio(); u.volume = 0; u.preload = "auto";
   u.src = synth({ kind:"pure", dur:0.05 }, 440); u.load();
   const p = u.play();
   if (p && p.then) p.then(()=>{ u.pause(); u.currentTime = 0; }).catch(()=>{});
 }
 function playBeep(type){
-  const a = audioMap && audioMap[type];
-  if (!a) return;
+  if (!audioMap) initAudio();          // 页面重载恢复会话后重建音频池
+  const pool = audioMap && audioMap[type];
+  if (!pool || !pool.length || !BEEP[type]) return;
+  const i = beepCursor[type] = ((beepCursor[type] || 0) + 1) % pool.length;
+  const a = pool[i];
   try {
-    a.pause(); a.currentTime = 0;
-    const p = a.play(); if (p && p.catch) p.catch(()=>{});
-  } catch(e){}
+    // 正常轮转下该元素早已播完，不做 seek；仅极端复用时才重置
+    if (!a.ended && a.currentTime > 0.01){ a.pause(); a.currentTime = 0; }
+    const p = a.play();
+    if (p && p.catch) p.catch(()=>{      // iOS 偶发 reject：用全新元素补播一次，不吞掉这一声
+      try { const b = new Audio(BEEP[type]); b.volume = 1; const q = b.play(); if (q && q.catch) q.catch(()=>{}); }
+      catch(e){}
+    });
+  } catch(e){
+    try { const b = new Audio(BEEP[type]); b.volume = 1; b.play(); } catch(e2){}
+  }
 }
-// 每个阶段开始时响一声；训练/准备用「咚噔」，组间休息与运动间歇用「噔咚」
+// 每个阶段开始时响一声；只有训练用「咚噔」，准备/组间休息/运动间歇都用休息音「噔咚」
 // 暂停后「继续」不视为新阶段，不重播
 function phaseStartSound(){
   if (!cfg.startSound) return;
   const p = S.phases[S.idx];
   if (!p) return;
-  const key = (p.type === "rest" || p.type === "interval") ? "startRest" : "start";
-  if (BEEP[key]) playBeep(key);
+  const key = p.type === "work" ? "start" : "startRest";
+  playBeep(key);
+}
+
+// 末 3 秒的 4 个等间隔提示点：距本阶段结束 3000/2000/1000/0 ms，彼此恰好相隔 1 秒
+// 按绝对结束时刻预排，不再依赖 100ms 轮询跨整秒边界的那一帧，
+// 避免相位漂移、系统节流跳帧漏声、暂停恢复重复响导致的不均匀
+const BEEP_LEADS = [3000, 2000, 1000, 0];
+const BEEP_LATE = 700;   // 允许定时器迟到 700ms（iOS 前台节流常见），仍小于 1000ms 的间隔
+let beepTimers = [], beepEpoch = 0, beepState = null;
+function clearBeepTimers(){
+  for (const t of beepTimers) clearTimeout(t);
+  beepTimers = []; beepEpoch++; beepState = null;
+}
+// 统一触发入口：setTimeout 与 tick 补漏都走这里，done 标记保证每点只响一次
+function fireBeep(i, p){
+  const st = beepState;
+  if (!st || st.done[i] || st.epoch !== beepEpoch || S.status !== "running") return;
+  if (S.phaseStart + S.remaining !== st.end) return;
+  st.done[i] = true;
+  if (i < 3){
+    if (p && p.type !== "prep") playBeep(p.type);   // 剩 3 / 2 / 1 秒；准备阶段保持静默
+  } else if (calcLeft() <= 120){
+    nextPhase(false);                              // 0 秒：切到下一阶段（内含阶段开始音）
+  }
+}
+function scheduleBeeps(){
+  clearBeepTimers();
+  if (S.status !== "running" || !S.phaseStart) return;
+  const p = S.phases[S.idx];
+  const end = S.phaseStart + S.remaining;   // 本阶段结束的绝对时刻
+  const now = Date.now(), epoch = beepEpoch;
+  beepState = { end, epoch, done:[false,false,false,false] };
+  BEEP_LEADS.forEach((lead, i)=>{
+    const at = end - lead, delay = at - now;
+    if (delay < -BEEP_LATE) return;         // 已错过太久的点不补播，防止几声挤在一起
+    beepTimers.push(setTimeout(()=>{
+      if (Date.now() - at > BEEP_LATE) return;
+      fireBeep(i, p);
+    }, Math.max(0, delay)));
+  });
 }
 
 let wakeLock = null;
@@ -494,12 +550,18 @@ async function requestWakeLock(){
   } catch(e){}
 }
 document.addEventListener("visibilitychange", ()=>{
-  if (document.visibilityState === "visible" && S.status === "running" && !wakeLock) requestWakeLock();
+  if (document.visibilityState === "visible" && S.status === "running"){
+    initAudio();   // 回前台时确保音频池仍在，避免恢复后提示音全哑
+    if (!wakeLock) requestWakeLock();
+  }
 });
 
 function backURL(){ return location.origin + location.pathname; }
+// scriptable:/// URL scheme 只在 iOS 有效，其他系统开启开关也不跳转
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent || "")
+  || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function syncNotifications(cmd){
-  if (!cfg.notify) return;
+  if (!cfg.notify || !IS_IOS) return;
   const base = "scriptable:///run/" + encodeURIComponent(cfg.script) + "?";
   const back = encodeURIComponent(backURL());
   let url;
@@ -516,45 +578,52 @@ function syncNotifications(cmd){
 function start(){
   initAudio(); requestWakeLock();
   const ph = buildPhases(cfg);
-  S = { phases:ph, idx:0, phaseStart:Date.now(), remaining:ph[0].dur*1000, status:"running", lastBeep:null };
-  saveSession(); render(); phaseStartSound(); syncNotifications("sync");
+  S = { phases:ph, idx:0, phaseStart:Date.now(), remaining:ph[0].dur*1000, status:"running" };
+  saveSession(); render(); phaseStartSound(); scheduleBeeps(); syncNotifications("sync");
 }
 function pause(){
-  S.remaining = calcLeft(); S.phaseStart = null; S.status = "paused"; S.lastBeep = null;
+  S.remaining = calcLeft(); S.phaseStart = null; S.status = "paused"; clearBeepTimers();
   saveSession(); render(); syncNotifications("cancel");
 }
 function resume(){
-  S.phaseStart = Date.now(); S.status = "running"; S.lastBeep = null;
-  saveSession(); render(); syncNotifications("sync");
+  S.phaseStart = Date.now(); S.status = "running";
+  saveSession(); render(); scheduleBeeps(); syncNotifications("sync");
 }
 function nextPhase(fromSkip){
   S.idx++;
   if (S.idx >= S.phases.length){ finish(); return; }
   S.remaining = S.phases[S.idx].dur*1000;
-  S.phaseStart = Date.now(); S.lastBeep = null; S.status = "running";
-  saveSession(); render(); phaseStartSound();
+  S.phaseStart = Date.now(); S.status = "running";
+  saveSession(); render(); phaseStartSound(); scheduleBeeps();
   if (fromSkip) syncNotifications("sync");
 }
 function finish(){
-  S.status = "done"; S.phaseStart = null; S.remaining = 0;
+  S.status = "done"; S.phaseStart = null; S.remaining = 0; clearBeepTimers();
   localStorage.removeItem(LS.session);
   if (wakeLock) { wakeLock.release(); wakeLock = null; }
   render();
 }
 function abortTraining(){
-  S = { phases:[], idx:0, phaseStart:null, remaining:0, status:"idle", lastBeep:null };
+  S = { phases:[], idx:0, phaseStart:null, remaining:0, status:"idle" };
+  clearBeepTimers();
   localStorage.removeItem(LS.session);
   if (wakeLock) { wakeLock.release(); wakeLock = null; }
   render();
-  if (cfg.notify) syncNotifications("cancel"); else toast("训练已中止");
+  if (cfg.notify && IS_IOS) syncNotifications("cancel"); else toast("训练已中止");
 }
 function tick(){
   if (S.status !== "running") return;
   const left = calcLeft();
-  const p = S.phases[S.idx];
-  const sec = Math.ceil(left/1000);
-  if (p && sec >= 1 && sec <= 3 && sec !== S.lastBeep && p.type !== "prep" && BEEP[p.type]) playBeep(p.type);
-  S.lastBeep = sec;
+  // 补漏：iOS 偶尔会吞掉长延时的 setTimeout，到点后由轮询补响，done 标记防重复
+  const st = beepState;
+  if (st && st.epoch === beepEpoch && st.end === S.phaseStart + S.remaining){
+    const now = Date.now(), p = S.phases[S.idx];
+    BEEP_LEADS.forEach((lead, i)=>{
+      const at = st.end - lead;
+      if (!st.done[i] && now >= at && now - at <= BEEP_LATE) fireBeep(i, p);
+    });
+  }
+  // 定时器被系统挂起时仍要推进阶段
   if (left <= 0) nextPhase(false);
   else render();
 }
@@ -564,10 +633,20 @@ function setMain(){
   const label = running ? "暂停" : (S.status === "done" ? "再来一次" : (S.status === "paused" ? "继续" : "开始"));
   b.setAttribute("aria-label", label); b.title = label;
 }
+let lastTheme = "";
+function setTheme(type){
+  const c = COLORS[type] || COLORS.idle;
+  if (c === lastTheme) return;
+  lastTheme = c;
+  document.body.style.setProperty("--bg", c);
+  // 状态栏 / 浏览器工具栏颜色跟随阶段（Chrome、Android、iOS Safari 15+ 支持动态更新）
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if (tc) tc.setAttribute("content", c);
+}
 function render(){
   const p = S.phases[S.idx];
   const type = S.status === "idle" ? "idle" : (S.status === "done" ? "done" : (p ? p.type : "idle"));
-  document.body.style.setProperty("--bg", COLORS[type] || COLORS.idle);
+  setTheme(type);
   $("#tag").textContent = cfg.name || "HIIT";
   if (S.status === "idle"){
     const ph = buildPhases(cfg);
@@ -788,6 +867,8 @@ $("#presetRows").addEventListener("change", e=>{
 
 restoreSession();
 render();
+if (S.status === "running") initAudio();   // 页面重载（如跳 Scriptable 后返回）时重建音频池
+scheduleBeeps();   // 页面重开恢复会话后，按剩余时间重排末 3 秒提示点
 if (localStorage.getItem(LS.sync) === "1"){
   localStorage.removeItem(LS.sync);
   setTimeout(()=>toast("锁屏通知已同步，计时按绝对时间继续"), 400);
