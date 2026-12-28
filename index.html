@@ -103,6 +103,7 @@ svg { fill:currentColor; display:block; }
   transform:translateX(-50%); background:rgba(74,69,80,.88); color:#fff;
   font-size:13px; padding:10px 16px; border-radius:12px; max-width:86%;
   text-align:center; opacity:0; pointer-events:none; transition:opacity .25s ease;
+  z-index:20;
 }
 #toast.on { opacity:1; }
 .sheet {
@@ -153,12 +154,16 @@ input[type=checkbox] { width:20px; height:20px; accent-color:#E9A6B6; }
 .slot-select { max-width:170px; }
 .prow.preset { gap:10px; flex-wrap:wrap; }
 .phead { display:flex; align-items:center; gap:8px; flex:1 1 190px; min-width:0; flex-wrap:wrap; }
-.pname { flex:1 1 140px; min-width:0; width:auto; font-size:13px; padding:7px 9px; }
+.pname { flex:0 0 130px; width:130px; min-width:0; font-size:13px; padding:7px 9px; }
+.pcheck { flex:0 0 auto; width:24px; height:24px; padding:0; border-radius:8px;
+  display:flex; align-items:center; justify-content:center; background:#F1EFEC; }
+.pcheck.on { background:#E9A6B6; border-color:#E9A6B6; }
+.pcheck svg { width:15px; height:15px; fill:none; stroke:var(--ink);
+  stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
 .pinfo { display:flex; align-items:center; gap:8px; flex:0 0 auto; }
 .pdesc { font-size:12px; opacity:.6; white-space:nowrap; }
 .ptag { font-size:12px; opacity:.5; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .mini { flex:0 0 auto; font-size:12px; padding:7px 11px; border-radius:9px; background:#F1EFEC; }
-.apply { margin-top:26px; width:100%; padding:15px; background:#E9A6B6; border-color:transparent; }
 .confirm {
   position:absolute; inset:0; z-index:10; display:flex;
   align-items:center; justify-content:center; background:rgba(40,36,44,.45); padding:24px;
@@ -205,7 +210,7 @@ input[type=checkbox] { width:20px; height:20px; accent-color:#E9A6B6; }
   <header><span>设置</span><button id="btnClose">完成</button></header>
   <div class="sheet-body">
     <h3>基础参数</h3>
-    <div class="row"><span class="lab">方案名称</span><select id="fSlot" class="slot-select"></select></div>
+    <div class="row"><span class="lab">预设方案</span><select id="fSlot" class="slot-select"></select></div>
     <div class="row"><span class="lab">训练动作</span><input type="number" id="fCycles" min="1" max="12"><span class="unit">种</span></div>
 
     <div class="customize">
@@ -218,8 +223,7 @@ input[type=checkbox] { width:20px; height:20px; accent-color:#E9A6B6; }
     <div class="row"><span class="lab">每种动作训练组数</span><input type="number" id="fSets" min="1" max="10"><span class="unit">组</span></div>
     <div class="row"><span class="lab">运动间歇（换动作）</span><input type="number" id="fInterval" min="0" max="600"><span class="unit">秒</span></div>
 
-    <h3>预设（5 个）</h3>
-    <div class="note">在上方「方案名称」下拉切换当前预设。</div>
+    <h3>预设</h3>
     <div id="presetRows"></div>
 
     <h3>锁屏通知（Scriptable，可选）</h3>
@@ -227,7 +231,6 @@ input[type=checkbox] { width:20px; height:20px; accent-color:#E9A6B6; }
     <div class="row"><span class="lab">脚本名</span><input type="text" id="fScript" placeholder="HIIT-Notify"></div>
     <div class="note">需先在 Scriptable 中新建同名脚本并粘贴 HIIT-Notify.js。开启后，「开始 / 继续 / 跳过」会跳转到 Scriptable 同步通知，请点左上角「返回」回到本页；暂停与中止会取消全部待发通知。跳转期间计时按绝对时间继续，不会漂移。</div>
 
-    <button class="apply" id="btnApply">保存并应用</button>
     <div class="note" id="totalNote"></div>
   </div>
 </div>
@@ -270,7 +273,7 @@ const clamp = (v,a,b,d) => { const n = Number(v); return Number.isFinite(n) ? Ma
 const defCfg = () => ({
   name:"默认方案",
   cycles:7, sets:3, prep:3, interval:90,
-  periods:Array.from({length:7},()=>({work:90,rest:60})),
+  periods:Array.from({length:7},()=>({work:60,rest:90})),
   notify:false, script:"HIIT-Notify",
   sound:"bell", soundBase:"sounds", startSound:true,
   periodMode:"default"
@@ -279,8 +282,8 @@ function normalize(c){
   const cycles = clamp(c.cycles,1,12,7), sets = clamp(c.sets,1,10,3);
   const src = Array.isArray(c.periods) ? c.periods : [];
   const periods = Array.from({length:cycles},(_,i)=>({
-    work:clamp(src[i] && src[i].work,1,3600,90),
-    rest:clamp(src[i] && src[i].rest,1,3600,60)
+    work:clamp(src[i] && src[i].work,1,3600,60),
+    rest:clamp(src[i] && src[i].rest,1,3600,90)
   }));
   return {
     name:((c.name || "默认方案") + "").trim().slice(0,20) || "默认方案",
@@ -592,7 +595,7 @@ function render(){
   const left = calcLeft();
   $("#time").textContent = fmt(left);
   $("#phase").textContent = NOW[p.type] || NAMES[p.type];
-  $("#meta").textContent = p.cycle ? ("训练动作 "+p.cycle + (p.set ? " · 第 "+p.set+"/"+cfg.sets+" 组" : "")) : "";
+  $("#meta").textContent = p.type === "prep" ? "预备" : (p.cycle ? ("训练动作 "+p.cycle + (p.set ? " · 第 "+p.set+"/"+cfg.sets+" 组" : "")) : "");
   const nx = S.phases[S.idx+1];
   $("#sub").textContent = nx ? ("接下来：" + NAMES[nx.type]) : "最后一个阶段";
   // 分母恒用阶段表时长，暂停/继续后环与总进度条都从冻结处续上，不归零
@@ -626,7 +629,7 @@ function renderSlotSelect(){
   const sel = $("#fSlot"); sel.innerHTML = "";
   for (let i=0;i<5;i++){
     const o = document.createElement("option");
-    o.value = String(i); o.textContent = (i+1)+"-"+slotName(i,presets[i]);
+    o.value = String(i); o.textContent = slotName(i,presets[i]);
     sel.appendChild(o);
   }
   sel.value = String(activeSlot);
@@ -640,16 +643,18 @@ function slotCfg(slot){
 function slotName(i, slot){ return (slot && slot.name) ? slot.name : ("预设 "+(i+1)); }
 function presetSummary(c){
   if (!c) return '<span class="pdesc">空</span>';
-  const p0 = (c.periods && c.periods[0]) ? c.periods[0] : {work:90,rest:60};
+  const p0 = (c.periods && c.periods[0]) ? c.periods[0] : {work:60,rest:90};
   const tag = c.periodMode === "custom" ? "定制" : (p0.work+"/"+p0.rest+"秒");
   return '<span class="pdesc">'+c.cycles+"种动作各"+c.sets+'组</span><span class="ptag">'+esc(tag)+'</span>';
 }
 function renderPresets(){
   const box = $("#presetRows"); box.innerHTML = "";
   for (let i=0;i<5;i++){
-    const slot = presets[i], c = slotCfg(slot);
+    const slot = presets[i], c = slotCfg(slot), on = i === activeSlot;
     const row = document.createElement("div"); row.className = "prow preset";
-    row.innerHTML = '<div class="phead"><input type="text" class="pname" data-i="'+i+'" value="'+esc(slotName(i,slot))+'" placeholder="预设名称"><div class="pinfo">'+presetSummary(c)+'</div></div>'
+    row.innerHTML = '<button class="pcheck'+(on?' on':'')+'" data-a="select" data-i="'+i+'" aria-label="选择预设 '+(i+1)+'" aria-pressed="'+on+'">'
+      + (on ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.6L19 7.6"/></svg>' : '') + '</button>'
+      + '<div class="phead"><input type="text" class="pname" data-i="'+i+'" maxlength="8" value="'+esc(slotName(i,slot))+'" placeholder="预设名称"><div class="pinfo">'+presetSummary(c)+'</div></div>'
       + '<button class="mini" data-a="reset" data-i="'+i+'">恢复默认</button>';
     box.appendChild(row);
   }
@@ -659,7 +664,7 @@ function updateTotalNote(){
   $("#totalNote").textContent = "共 "+ph.length+" 个阶段 · 总时长 "+Math.floor(t/60000)+" 分 "+Math.round(t%60000/1000)+" 秒"
     + "（预调度通知上限 60，当前"+(ph.length<=60?"可用":"超限，请减少动作或组数")+"）";
 }
-// 修改任意参数后立即写回当前预设，无需再点「保存并应用」
+// 修改任意参数后立即写回当前预设
 function autoSave(){
   cfg = readSettings();
   presets[activeSlot] = { name:cfg.name, cfg:normalize({...cfg}) };
@@ -672,6 +677,7 @@ function autoSave(){
     if (p && inp.dataset.k) inp.value = p[inp.dataset.k];
   });
   renderSlotSelect(); renderPresets(); updateTotalNote(); render();
+  if (S.status === "running" || S.status === "paused") toast("设置已保存，将在下次开始训练时生效");
 }
 function renderSettings(){
   $("#fCycles").value = cfg.cycles; $("#fSets").value = cfg.sets;
@@ -697,8 +703,8 @@ function readSettings(){
     const di = custom ? j : -1;
     const w = document.querySelector('input[data-k="work"][data-i="'+di+'"]');
     const r = document.querySelector('input[data-k="rest"][data-i="'+di+'"]');
-    const wv = w ? clamp(w.value,1,3600,90) : null;
-    const rv = r ? clamp(r.value,1,3600,60) : null;
+    const wv = w ? clamp(w.value,1,3600,60) : null;
+    const rv = r ? clamp(r.value,1,3600,90) : null;
     if (custom){
       if (wv !== null) nc.periods[j].work = wv;
       if (rv !== null) nc.periods[j].rest = rv;
@@ -729,26 +735,20 @@ $("#sheet").addEventListener("change", e=>{
   }
   autoSave();
 });
-$("#fSlot").addEventListener("change", ()=>{
-  activeSlot = clamp($("#fSlot").value,0,4,0);
+function selectSlot(i){
+  activeSlot = clamp(i,0,4,0);
   localStorage.setItem(LS.slot, String(activeSlot));
   const c = slotCfg(presets[activeSlot]);
   cfg = normalize({...(c || defCfg()), name:slotName(activeSlot, presets[activeSlot])});
   localStorage.setItem(LS.cfg, JSON.stringify(cfg));
   renderSettings(); render();
-  toast("已切换到「"+slotName(activeSlot, presets[activeSlot])+"」");
-});
-$("#btnApply").addEventListener("click", ()=>{
-  autoSave();
-  if (S.status === "idle" || S.status === "done"){
-    S.status = "idle"; localStorage.removeItem(LS.session); render();
-    toast("已保存到「"+cfg.name+"」");
-  } else toast("设置已保存，将在下次开始训练时生效");
-});
+  toast("已选取"+slotName(activeSlot, presets[activeSlot]));
+}
+$("#fSlot").addEventListener("change", ()=>selectSlot($("#fSlot").value));
 let pendingReset = -1;
 function askReset(i){
   pendingReset = i;
-  $("#confirmMsg").textContent = "将把「"+slotName(i,presets[i])+"」恢复为默认参数（7 种动作各 3 组、训练 90 秒、组间休息 60 秒、运动间歇 90 秒），此操作不可撤销。";
+  $("#confirmMsg").textContent = "将把「"+slotName(i,presets[i])+"」恢复为默认参数（7 种动作各 3 组、训练 60 秒、组间休息 90 秒、运动间歇 90 秒），此操作不可撤销。";
   $("#confirm").classList.remove("hidden");
 }
 $("#confirmCancel").addEventListener("click", ()=>{ pendingReset = -1; $("#confirm").classList.add("hidden"); });
@@ -767,6 +767,8 @@ $("#confirmOk").addEventListener("click", ()=>{
   toast("「"+name+"」已恢复默认");
 });
 $("#presetRows").addEventListener("click", e=>{
+  const chk = e.target.closest("button.pcheck");
+  if (chk){ selectSlot(Number(chk.dataset.i)); return; }
   const b = e.target.closest("button.mini"); if (!b) return;
   if (b.dataset.a === "reset") askReset(Number(b.dataset.i));
 });
